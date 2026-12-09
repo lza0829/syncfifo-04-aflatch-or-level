@@ -68,6 +68,31 @@ function Board({ title, data, err, busy, onRefresh, extra }) {
           </tbody>
         </table>
       )}
+      {(data?.tables || []).map((t, ti) => (
+        <div className="extra-table" key={ti}>
+          {t?.title && <h3 className="extra-table-title">{t.title}</h3>}
+          {t?.headers && (
+            <table>
+              <thead>
+                <tr>
+                  {t.headers.map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(t.rows || []).map((row, i) => (
+                  <tr key={i}>
+                    {row.map((cell, j) => (
+                      <td key={j}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ))}
     </section>
   );
 }
@@ -122,9 +147,73 @@ function ScorePage() {
   return <Board title="读写对拍" data={data} err={err} busy={busy} onRefresh={load} />;
 }
 
+function PolicySwitch({ onChanged }) {
+  const [active, setActive] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/policy")
+      .then((r) => r.json())
+      .then((d) => setActive(d.active_policy || "af_level"))
+      .catch(() => {});
+  }, []);
+
+  async function flip(p) {
+    if (busy || p === active) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const d = await api("/api/policy", {
+        method: "POST",
+        body: JSON.stringify({ policy: p }),
+      });
+      setActive(d.active_policy || p);
+      setMsg(`已翻面为${p === "af_sticky" ? "粘灯" : "跟水位"}；重跑波形后中段亮灭整段对调`);
+      if (onChanged) onChanged();
+    } catch (e) {
+      setMsg(String(e.message || e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="policy-switch" title="将满灯回落纪律翻面（写 harness/policies/active）">
+      <span className="policy-label">将满灯纪律</span>
+      <button
+        type="button"
+        className={active === "af_level" ? "seg active" : "seg"}
+        disabled={busy}
+        onClick={() => flip("af_level")}
+      >
+        跟水位
+      </button>
+      <button
+        type="button"
+        className={active === "af_sticky" ? "seg active" : "seg"}
+        disabled={busy}
+        onClick={() => flip("af_sticky")}
+      >
+        粘灯
+      </button>
+      {msg && <span className="policy-msg">{msg}</span>}
+    </span>
+  );
+}
+
 function FlagsPage() {
   const { data, err, busy, load } = useUi("/api/flags");
-  return <Board title="满空灯位" data={data} err={err} busy={busy} onRefresh={load} />;
+  return (
+    <Board
+      title="满空灯位"
+      data={data}
+      err={err}
+      busy={busy}
+      onRefresh={load}
+      extra={<PolicySwitch onChanged={load} />}
+    />
+  )
 }
 
 function LevelsPage() {

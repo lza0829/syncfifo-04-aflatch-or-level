@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from harness import suite
@@ -29,10 +29,14 @@ def ui_only(payload: dict) -> dict:
     }
     if payload.get("table") is not None:
         out["table"] = payload["table"]
+    if payload.get("tables"):
+        out["tables"] = payload["tables"]
     if payload.get("report"):
         out["report"] = payload["report"]
     if "ok" in payload:
         out["ok"] = bool(payload["ok"])
+    if payload.get("active_policy"):
+        out["active_policy"] = payload["active_policy"]
     # Never forward keys like log / raw / dump / payload / json
     return out
 
@@ -87,3 +91,28 @@ def api_suite():
 @app.get("/api/contrast")
 def api_contrast():
     return ui_only(suite.contrast_view())
+
+
+@app.get("/api/policy")
+def api_policy_get():
+    """当前将满灯纪律与两档回落对照（不重跑仿真，读已有节选）。"""
+    return ui_only(suite.policy_view())
+
+
+@app.post("/api/policy")
+async def api_policy_set(request: Request):
+    """翻面将满灯纪律：写 harness/policies/active 标记，随后可重跑回落核对。"""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    name = (body or {}).get("policy") if isinstance(body, dict) else None
+    if not name:
+        from harness import policy as policy_mod
+        name = policy_mod.active_policy()
+    try:
+        suite.set_active_policy(str(name))
+    except ValueError as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+    return ui_only(suite.policy_view())

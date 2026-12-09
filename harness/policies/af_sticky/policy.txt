@@ -1,0 +1,20 @@
+policy: af_sticky
+label: 粘灯（一旦亮过，落到将空及以下才许灭）
+rule: 内部 af_latch 触发器：level>=AF=12 置1；level<=AE=4 清0；两阈值之间保持。
+      锁存态在每个 fifo_flags 实例内（带时钟/异步复位的 DFF，综合无锁存器），
+      甲乙两个队列各一份，互不串亮串灭。
+release: 回落中段 11/9/7/5 将满灯保持亮；只有水位落到 <= 将空阈值(4) 当拍后才灭。
+thresholds: AF=12 AE=4 DEPTH=16（数字不改；本纪律不改 data/fixtures/level_truth.txt，
+            该表仍是“当前水位->灯”的刻度真值，适用于跟水位与从未冲过将满的样本）
+middle_trajectory: 与 af_level 完全同一条 冲上16再回落 轨迹，停水位 11/9/7/5
+expected_af_middle_sequence: 1 1 1 1   # ord 3..6，与 af_level 整段对调
+boundary: L=12 af=1；L=4 af=0（粘灯在 AE 边界释放）；L=0 empty=1；L=16 full=1
+isolation: 乙队全程停 L=8（从未冲过12），本档下乙将满仍恒 0；
+           乙自己冲14回落到7时乙锁存仍亮(af=1)，证明按实例独立。
+rtl: rtl/fifo_flags.v（AF_STICKY=1 参数 或 运行端口 af_sticky_mode=1）；rtl/sync_fifo.v 透传
+tb: tb/tb_fall_marks.v（+AF_STICKY=1 或 +AF_POLICY=sticky）
+log: data/runs/fall_af_sticky.log（FALL_STOP 节选，FALL_PASS pol=1 errors=0）
+flip: echo af_sticky > harness/policies/active
+      AF_POLICY=sticky scripts/run_fall.sh active   # 或 scripts/run_fall.sh sticky
+      页面：满空灯位页“将满灯纪律”开关，POST /api/policy {"policy":"af_sticky"}
+harness_check: harness/fall_check.py（要求与 af_level 中段逐档相反且乙隔离通过）

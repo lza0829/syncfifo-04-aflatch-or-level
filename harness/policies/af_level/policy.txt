@@ -1,0 +1,13 @@
+policy: af_level
+label: 跟水位（当前缺省活动纪律，见 ../active）
+rule: almost_full = (level >= FIFO_AF_LEVEL=12)，纯组合、当拍随当前水位。
+release: 回落中只要当前水位低于将满阈值(12)，当拍即将满灯灭，不等将空(AE=4)。
+thresholds: AF=12 AE=4 DEPTH=16（rtl/fifo_params.vh 与 data/fixtures/level_truth.txt，本题不改）
+middle_trajectory: 甲队 冲上16后回落，停水位 11/9/7/5（严格处于两阈值之间）
+expected_af_middle_sequence: 0 0 0 0   # ord 3..6，与 af_sticky 整段相反
+boundary: L=12 af=1；L=4(<=AE) af=0；L=0 empty=1；L=16 full=1
+rtl: rtl/fifo_flags.v（AF_STICKY=0 或 af_sticky_mode=0/悬空）；rtl/sync_fifo.v 透传
+tb: tb/tb_fall_marks.v（+AF_STICKY=0 或 +AF_POLICY=level）
+log: data/runs/fall_af_level.log（FALL_STOP 节选，FALL_PASS pol=0 errors=0）
+run: PATH 含 iverilog 后  scripts/run_fall.sh level
+harness_check: harness/fall_check.py（与 fall_af_sticky.log 逐档比对，要求中段相反）
